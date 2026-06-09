@@ -25,10 +25,12 @@ class HybridCrashModel(Module):
         """
         in_vars: Modulus 호환 입력 딕셔너리
         """
-        # PoC를 위해 입력 딕셔너리에서 필요한 텐서 추출
         nodes = in_vars.get("nodes")
         edges = in_vars.get("edges", None)
         
+        if nodes is None:
+            raise ValueError("Input 'nodes' is missing in in_vars")
+            
         geo_features = self.geo_solver(nodes, edges)
         operator_features = self.neural_operator(geo_features)
         pred = self.output_head(operator_features)
