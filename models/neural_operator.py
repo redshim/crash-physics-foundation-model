@@ -1,6 +1,18 @@
 import torch
 import torch.nn as nn
-from modulus.models.fno import FNO # NVIDIA Modulus 내장 FNO 사용
+
+try:
+    from modulus.models.fno import FNO # NVIDIA Modulus 내장 FNO 사용
+except ImportError:
+    # Dummy FNO for pure PyTorch debugging
+    class FNO(nn.Module):
+        def __init__(self, **kwargs):
+            super().__init__()
+            self.linear = nn.Linear(kwargs.get('in_channels', 128), kwargs.get('out_channels', 64))
+        def forward(self, x):
+            x = x.permute(0, 2, 1)
+            x = self.linear(x)
+            return x.permute(0, 2, 1)
 
 class NeuralOperator(nn.Module):
     """

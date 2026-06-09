@@ -17,7 +17,11 @@ except ImportError:
 from models.hybrid_model import HybridCrashModel
 
 def run_debug_mode():
-    """Modulus 환경 없이 모델의 텐서 플로우를 검증하는 디버그 루프"""
+    """
+    Modulus 환경 없이 모델의 텐서 플로우를 검증하는 디버그 루프입니다.
+    - 목적: NVIDIA 의존성이 없는 로컬 환경에서도 모델 구조(GeoTransolver + FNO)의 Forward/Backward 에러 여부를 점검합니다.
+    - 데이터: 100개의 노드를 가진 가상 차량 충돌 그래프 데이터 텐서를 자체 생성합니다.
+    """
     print("--- 🛠️ PyTorch 디버그 학습 루프 시작 ---")
     
     # 1. 모델 인스턴스화
@@ -49,6 +53,11 @@ if MODULUS_AVAILABLE:
     
     @hydra.main(version_base="1.2", config_path="conf", config_name="config")
     def main(cfg: DictConfig):
+        """
+        NVIDIA Modulus 공식 학습 파이프라인.
+        - Hydra 설정 파일을 통해 분산학습(Multi-GPU)과 하이퍼파라미터를 자동 제어합니다.
+        - 모델과 PDE(물리 제약식)를 Domain Constraint로 매핑하여 Solver가 학습을 수행합니다.
+        """
         print("--- 🚗 NVIDIA Modulus 기반 충돌해석 모델 학습 초기화 ---")
 
         hybrid_model = HybridCrashModel(node_dim=10, edge_dim=5, output_dim=3)

@@ -2,9 +2,16 @@ import torch
 import torch.nn as nn
 from .geotransolver import GeoTransolver
 from .neural_operator import NeuralOperator
-# NVIDIA Modulus 아키텍처 호환을 위한 심볼릭 모델 베이스 임포트
-from modulus.models.meta import ModelMetaData
-from modulus.models.module import Module
+
+try:
+    from modulus.models.meta import ModelMetaData
+    from modulus.models.module import Module
+except ImportError:
+    class ModelMetaData:
+        pass
+    class Module(nn.Module):
+        def __init__(self, meta=None):
+            super().__init__()
 
 class HybridCrashModel(Module):
     """
