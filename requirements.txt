@@ -1,0 +1,6 @@
+torch
+torchvision
+torchaudio
+nvidia-modulus
+hydra-core
+sympy

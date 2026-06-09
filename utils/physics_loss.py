@@ -1,39 +1,50 @@
-import torch
+from sympy import Symbol, Function, Number
+from modulus.sym.eq.pde import PDE
 
-class PhysicsInformedLoss:
+class CrashPhysicsEquation(PDE):
     """
-    충돌 역학 기반 PINN 손실 함수
+    NVIDIA Modulus Sympy 기반 자동차 충돌 역학 보존 방정식
+    운동량 보존(Navier-Cauchy) 및 단순화된 에너지 보존을 심볼릭 수식으로 정의합니다.
     """
-    def __init__(self, lambda_data=1.0, lambda_momentum=0.1, lambda_energy=0.1):
-        self.lambda_data = lambda_data
-        self.lambda_momentum = lambda_momentum
-        self.lambda_energy = lambda_energy
-        self.mse_loss = torch.nn.MSELoss()
-
-    def calculate_loss(self, pred, target, mass, current_vel, pred_vel, current_energy, pred_energy):
-        """
-        pred: 모델 예측값 (가속도 혹은 변위)
-        target: 실제 라벨 (지도 학습의 경우)
-        mass: 노드별 질량 텐서
-        """
-        # 1. Data-driven Loss (기본 라벨이 있을 경우)
-        loss_data = self.mse_loss(pred, target)
+    def __init__(self, rho=1.0):
+        # 파라미터 (밀도 등)
+        self.rho = rho
         
-        # 2. 운동량 보존 (Momentum Conservation) 가상 제약조건
-        # m * a = F_internal + F_external 개념을 역산하여, 
-        # 예측된 가속도로부터 도출된 동적 운동량이 이전 상태와 얼마나 물리적으로 부합하는지 체크 (PoC 레벨의 단순 수식화)
-        # 실제 적용 시 응력(Stress) 텐서의 발산(Divergence) 항이 필요.
-        predicted_momentum = mass * pred_vel
-        loss_momentum = torch.mean((predicted_momentum - (mass * current_vel))**2)
+        # 좌표, 시간 등 독립 변수 정의
+        x = Symbol("x")
+        y = Symbol("y")
+        z = Symbol("z")
+        t = Symbol("t")
 
-        # 3. 에너지 보존 (Energy Conservation)
-        # E_k(t) + E_p(t) = E_k(t+1) + E_p(t+1) + E_plastic_dissipation
-        # 모델이 에너지 생성(Hallucination)을 하지 못하게 억제.
-        loss_energy = torch.mean((pred_energy - current_energy)**2)
+        # 종속 변수 (예측 대상: 변위 u,v,w)
+        u = Function("u")(x, y, z, t)
+        v = Function("v")(x, y, z, t)
+        w = Function("w")(x, y, z, t)
+
+        # 시간 미분을 통한 속도 및 가속도 계산
+        u_t = u.diff(t)
+        v_t = v.diff(t)
+        w_t = w.diff(t)
+
+        u_tt = u_t.diff(t)
+        v_tt = v_t.diff(t)
+        w_tt = w_t.diff(t)
         
-        # 4. Total Loss 결합
-        total_loss = (self.lambda_data * loss_data) + \
-                     (self.lambda_momentum * loss_momentum) + \
-                     (self.lambda_energy * loss_energy)
-                     
-        return total_loss, loss_data, loss_momentum, loss_energy
+        # 응력장(Stress field) 변수 임시 정의 (PoC 레벨 단순화)
+        sigma_xx = Function("sigma_xx")(x, y, z, t)
+        sigma_yy = Function("sigma_yy")(x, y, z, t)
+        sigma_zz = Function("sigma_zz")(x, y, z, t)
+
+        # 방정식 딕셔너리 초기화
+        self.equations = {}
+
+        # 운동량 보존 방정식 (Momentum Conservation)
+        # rho * a_x - d(sigma_xx)/dx = 0
+        self.equations["momentum_x"] = self.rho * u_tt - sigma_xx.diff(x)
+        self.equations["momentum_y"] = self.rho * v_tt - sigma_yy.diff(y)
+        self.equations["momentum_z"] = self.rho * w_tt - sigma_zz.diff(z)
+
+        # 에너지 보존 제약식 (단순화: 운동에너지 변화율 = 응력에 의한 일률)
+        kinetic_energy_rate = self.rho * (u_t * u_tt + v_t * v_tt + w_t * w_tt)
+        stress_power = sigma_xx * u_t.diff(x) + sigma_yy * v_t.diff(y) + sigma_zz * w_t.diff(z)
+        self.equations["energy_conservation"] = kinetic_energy_rate - stress_power

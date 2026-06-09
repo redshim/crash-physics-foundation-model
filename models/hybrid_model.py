@@ -2,41 +2,36 @@ import torch
 import torch.nn as nn
 from .geotransolver import GeoTransolver
 from .neural_operator import NeuralOperator
+# NVIDIA Modulus 아키텍처 호환을 위한 심볼릭 모델 베이스 임포트
+from modulus.models.meta import ModelMetaData
+from modulus.models.module import Module
 
-class HybridCrashModel(nn.Module):
+class HybridCrashModel(Module):
     """
-    GeoTransolver와 Neural Operator의 앙상블 (하이브리드 파운데이션 모델)
+    GeoTransolver와 NVIDIA Modulus FNO의 앙상블 파운데이션 모델
     """
     def __init__(self, node_dim=10, edge_dim=5, output_dim=3):
-        """
-        node_dim: (위치 x,y,z, 속도 vx,vy,vz, 가속도, 질량, 물성 등)
-        edge_dim: (거리, 요소 타입 등)
-        output_dim: (예상되는 다음 시점의 가속도/속도 또는 변위 3D 벡터)
-        """
-        super(HybridCrashModel, self).__init__()
+        super(HybridCrashModel, self).__init__(meta=ModelMetaData())
         hidden_dim = 128
         
-        # 1. 기하학적 전역 상호작용 포착 모듈
         self.geo_solver = GeoTransolver(node_dim=node_dim, edge_dim=edge_dim, hidden_dim=hidden_dim)
         
-        # 2. 해상도 불변 연속장 해석 모듈
-        # geo_solver 의 출력(hidden_dim)을 받아서 처리
-        self.neural_operator = NeuralOperator(modes=16, width=64)
+        # Modulus 기반 Neural Operator
+        self.neural_operator = NeuralOperator(in_channels=hidden_dim, out_channels=64)
         
-        # 최종 프로젝션 레이어
         self.output_head = nn.Linear(64, output_dim)
 
-    def forward(self, nodes, edges=None):
+    def forward(self, in_vars):
         """
-        Forward Pass
+        in_vars: Modulus 호환 입력 딕셔너리
         """
-        # Step 1: 기하학 기반 어텐션으로 응력파 파악
+        # PoC를 위해 입력 딕셔너리에서 필요한 텐서 추출
+        nodes = in_vars.get("nodes")
+        edges = in_vars.get("edges", None)
+        
         geo_features = self.geo_solver(nodes, edges)
-        
-        # Step 2: Neural Operator로 연속 장 모델링 및 해상도 불변 처리
         operator_features = self.neural_operator(geo_features)
-        
-        # Step 3: 최종 상태 예측 (예: 가속도, 변위 등)
         pred = self.output_head(operator_features)
         
-        return pred
+        # Modulus는 출력 역시 딕셔너리 형태를 권장
+        return {"pred_acceleration": pred}

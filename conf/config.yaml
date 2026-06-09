@@ -1,0 +1,23 @@
+defaults :
+  - modulus_default
+  - scheduler: tf_exponential_lr
+  - optimizer: adam
+  - loss: sum
+  - _self_
+
+scheduler:
+  decay_rate: 0.95
+  decay_steps: 1000
+
+optimizer:
+  lr: 1e-3
+
+training:
+  rec_results_freq: 1000
+  rec_constraint_freq: 1000
+  max_steps: 10000
+
+batch_size:
+  train: 128
+  validation: 128
+  test: 128
